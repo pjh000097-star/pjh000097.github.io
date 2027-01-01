@@ -31,6 +31,7 @@ jobs:
       - name: Generate walkthrough pages
         run: |
           ruby << 'EOF'
+          baseurl = "/pjh000097.github.io"
           games = { "reborn" => "reborn", "rejuv" => "rejuvenation", "deso" => "desolation" }
           order = ["main", "para", "rene", "post", "appendices"]
 
@@ -45,22 +46,46 @@ jobs:
               [prefix_idx, num, base]
             end
 
+            toc = +""
+            body = +""
+            sec_id = 0
+
+            files.each do |f|
+              content = File.read(f, encoding: "UTF-8")
+              in_code = false
+              content.each_line do |line|
+                next if line.start_with?("//")
+                in_code = !in_code if line.strip.start_with?("```")
+
+                # 이미지 및 사이트 내부 경로에 baseurl 자동 보정
+                line = line.gsub(/(src=["']|\]\()\/assets\//, "\\1#{baseurl}/assets/")
+                line = line.gsub(/(href=["']|\]\()\/(reborn|rejuvenation|desolation)/, "\\1#{baseurl}/\\2")
+
+                # 한글 제목에도 스크롤 이동이 작동하도록 목차 및 고유 앵커 생성
+                if !in_code && line =~ /^(#{1,2})\s+(.+)$/
+                  level = $1.length
+                  title = $2.strip
+                  sec_id += 1
+                  anchor = "sec-#{sec_id}"
+                  indent = "  " * (level - 1)
+                  toc << "#{indent}- [#{title}](##{anchor})\n"
+                  body << "#{line.rstrip} {: ##{anchor}}\n"
+                else
+                  body << line
+                end
+              end
+              body << "\n\n"
+            end
+
             out = +"---\n"
             out << "title: Pokemon #{long.capitalize} Walkthrough\n"
             out << "permalink: /#{long}/\n"
             out << "---\n\n"
-
-            files.each do |f|
-              content = File.read(f, encoding: "UTF-8")
-              content.each_line do |line|
-                next if line.start_with?("//")
-                out << line
-              end
-              out << "\n\n"
-            end
+            out << toc << "\n" unless toc.empty?
+            out << body
 
             File.write("src/#{long}.md", out, encoding: "UTF-8")
-            puts "Generated src/#{long}.md from #{files.size} files"
+            puts "Generated src/#{long}.md from #{files.size} files (#{sec_id} headings)"
           end
           EOF
       - name: Copy _config.yml into src
