@@ -24,13 +24,19 @@ jobs:
         uses: ruby/setup-ruby@v1
         with:
           ruby-version: '3.4'
-      - name: Install dependencies
+      - name: Install Ruby dependencies
         run: |
           gem install bundler
           bundle install
+      - name: Fetch and translate HTML tables
+        run: |
+          pip install beautifulsoup4 requests
+          python3 _utils/translate_tables.py
       - name: Generate walkthrough pages
         run: |
           ruby << 'EOF'
+          require 'json'
+
           baseurl = "/pjh000097.github.io"
           games = { "reborn" => "reborn", "rejuv" => "rejuvenation", "deso" => "desolation" }
           order = ["main", "para", "rene", "post", "appendices"]
@@ -92,6 +98,9 @@ jobs:
             dir = "src/_raw/#{short}"
             next unless Dir.exist?(dir)
 
+            table_file = "_utils/tables_#{short}.json"
+            tables_by_sec = File.exist?(table_file) ? JSON.parse(File.read(table_file, encoding: "UTF-8")) : {}
+
             files = Dir.glob("#{dir}/*.md").sort_by do |f|
               base = File.basename(f, ".md")
               prefix_idx = order.index { |p| base.start_with?(p) } || 99
@@ -114,7 +123,12 @@ jobs:
                 if !in_code && line.strip =~ /^!img\(\s*["'](.+?)["']\s*\)$/
                   line = "<img class=\"tabImage\" src=\"#{baseurl}/assets/images/#{short}/#{$1}\"/>\n"
                 elsif !in_code && line.strip.start_with?("!")
-                  line = "> `#{line.strip}`\n"
+                  sec_tables = tables_by_sec[sec_id.to_s]
+                  if sec_tables && !sec_tables.empty?
+                    line = "\n#{sec_tables.shift}\n\n"
+                  else
+                    line = "> `#{line.strip}`\n"
+                  end
                 else
                   line = line.gsub(/(src=["']|\]\()\/assets\//, "\\1#{baseurl}/assets/")
                   line = line.gsub(/(href=["']|\]\()\/(reborn|rejuvenation|desolation)/, "\\1#{baseurl}/\\2")
