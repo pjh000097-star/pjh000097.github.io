@@ -16,7 +16,6 @@ CSV_FILES = [
     ("nature_names.csv", "nature_id"),
 ]
 
-# 기본 UI 및 공략 표 용어 사전
 UI_DICT = {
     "Pokemon": "포켓몬",
     "Pokémon": "포켓몬",
@@ -58,7 +57,6 @@ UI_DICT = {
     "Badges": "배지",
 }
 
-# 팬게임 오리지널 용어 (필요한 단어를 여기에 추가하면 자동 반영됩니다)
 CUSTOM_DICT = {
     "Aevian": "에비안",
     "Pulse": "펄스",
@@ -77,7 +75,7 @@ def build_official_dict():
             by_id = {}
             for row in rows:
                 lang = row.get("local_language_id")
-                if lang in ("3", "9"):  # 3: 한국어, 9: 영어
+                if lang in ("3", "9"):
                     by_id.setdefault(row[id_col], {})[lang] = row["name"].strip()
             for names in by_id.values():
                 if "9" in names and "3" in names:
@@ -95,7 +93,6 @@ def build_official_dict():
 
 
 def compile_translator(en_to_ko):
-    # 긴 단어부터 먼저 치환되도록 길이 내림차순 정렬 (예: Fire Punch -> 불꽃펀치)
     keys = sorted(en_to_ko.keys(), key=len, reverse=True)
     pattern = re.compile(
         r"(?<![A-Za-z])(" + "|".join(re.escape(k) for k in keys) + r")(?![A-Za-z])",
@@ -133,15 +130,15 @@ def fetch_tables_for_game(short, long_name, translate_text):
     sec_id = 0
     tables_by_sec = {}
 
-    # 본문 내 h1, h2 제목과 최상위 table 요소를 순서대로 탐색
     for el in soup.find_all(["h1", "h2", "table"]):
+        # 사이트 상단 헤더/내비게이션/푸터 안의 제목은 카운트에서 제외
+        if el.find_parent(["header", "nav", "footer"]):
+            continue
         if el.name in ("h1", "h2"):
             sec_id += 1
         elif el.name == "table":
-            # 표 안에 중첩된 표는 중복 추출 방지
             if el.find_parent("table"):
                 continue
-            # 감싸고 있는 전용 div(예: tutor_table, mining_table 등)가 있으면 같이 추출
             parent = el.parent
             target = (
                 parent
@@ -157,7 +154,7 @@ def fetch_tables_for_game(short, long_name, translate_text):
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(tables_by_sec, f, ensure_ascii=False)
     total = sum(len(v) for v in tables_by_sec.values())
-    print(f"Saved {total} translated tables to {out_path}")
+    print(f"Saved {total} translated tables across {sec_id} sections to {out_path}")
 
 
 def main():
