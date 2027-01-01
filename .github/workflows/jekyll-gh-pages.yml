@@ -35,6 +35,59 @@ jobs:
           games = { "reborn" => "reborn", "rejuv" => "rejuvenation", "deso" => "desolation" }
           order = ["main", "para", "rene", "post", "appendices"]
 
+          floating_ui = <<~'HTML'
+
+            <style>
+            #floating-toc-btn {
+              position: fixed;
+              bottom: 24px;
+              right: 24px;
+              z-index: 9999;
+              background-color: #2c3e50;
+              color: #ffffff !important;
+              padding: 10px 16px;
+              border-radius: 24px;
+              text-decoration: none !important;
+              font-weight: bold;
+              font-size: 14px;
+              box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+              cursor: pointer;
+            }
+            #floating-toc-btn:hover {
+              background-color: #1a252f;
+            }
+            </style>
+            <a id="floating-toc-btn" href="#toc">▲ 목차로</a>
+            <script>
+            document.addEventListener("click", function(e) {
+              var a = e.target.closest('a[href^="#"]');
+              if (!a) return;
+              var rawHash = a.getAttribute("href").slice(1);
+              if (!rawHash) return;
+              var decoded = rawHash;
+              try { decoded = decodeURIComponent(rawHash); } catch (err) {}
+              var target = document.getElementById(rawHash) || document.getElementById(decoded);
+              if (!target) {
+                var norm = decoded.toLowerCase().replace(/[^a-z0-9가-힣]/g, "");
+                var all = document.querySelectorAll("[id]");
+                for (var i = 0; i < all.length; i++) {
+                  var idNorm = all[i].id.toLowerCase().replace(/[^a-z0-9가-힣]/g, "");
+                  if (!idNorm) continue;
+                  if (idNorm === norm || (norm.length >= 3 && (idNorm.indexOf(norm) !== -1 || norm.indexOf(idNorm) !== -1))) {
+                    target = all[i];
+                    break;
+                  }
+                }
+              }
+              if (target) {
+                e.preventDefault();
+                target.scrollIntoView({ behavior: "smooth" });
+                history.replaceState(null, "", "#" + target.id);
+              }
+            });
+            </script>
+          HTML
+
           games.each do |short, long|
             dir = "src/_raw/#{short}"
             next unless Dir.exist?(dir)
@@ -61,7 +114,6 @@ jobs:
                 if !in_code && line.strip =~ /^!img\(\s*["'](.+?)["']\s*\)$/
                   line = "<img class=\"tabImage\" src=\"#{baseurl}/assets/images/#{short}/#{$1}\"/>\n"
                 elsif !in_code && line.strip.start_with?("!")
-                  # 비공개 데이터가 필요한 !battle, !enc 등은 본문이 깨지지 않도록 정리 표시
                   line = "> `#{line.strip}`\n"
                 else
                   line = line.gsub(/(src=["']|\]\()\/assets\//, "\\1#{baseurl}/assets/")
@@ -111,6 +163,7 @@ jobs:
             out << "<p id=\"title-text\">Pokemon #{long.capitalize} Walkthrough</p>\n\n"
             out << toc << "\n" unless toc.empty?
             out << body
+            out << floating_ui
 
             File.write("src/#{long}.md", out, encoding: "UTF-8")
             puts "Generated src/#{long}.md from #{files.size} files (#{sec_id} headings)"
