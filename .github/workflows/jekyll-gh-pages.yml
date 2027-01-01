@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: "pages"
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -28,8 +28,8 @@ jobs:
         run: |
           gem install bundler
           bundle install
-      - name: Copy _raw files into src
-        run: cp -r ./src/_raw/* ./src/
+      - name: Generate walkthrough pages
+        run: bundle exec ruby _utils/md_generator.rb
       - name: Copy _config.yml into src
         run: cp ./_config.yml ./src/_config.yml
       - name: Setup Pages
