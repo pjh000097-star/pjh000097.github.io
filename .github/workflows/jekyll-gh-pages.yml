@@ -57,12 +57,16 @@ jobs:
                 next if line.start_with?("//")
                 in_code = !in_code if line.strip.start_with?("```")
 
-                # 이미지 및 사이트 내부 경로에 baseurl 자동 보정
-                line = line.gsub(/(src=["']|\]\()\/assets\//, "\\1#{baseurl}/assets/")
-                line = line.gsub(/(href=["']|\]\()\/(reborn|rejuvenation|desolation)/, "\\1#{baseurl}/\\2")
+                # !img("파일명") 전용 명령어를 실제 이미지 태그로 변환
+                if !in_code && line.strip =~ /^!img\(\s*["'](.+?)["']\s*\)$/
+                  line = "<img class=\"tabImage\" src=\"#{baseurl}/assets/images/#{short}/#{$1}\"/>\n"
+                else
+                  line = line.gsub(/(src=["']|\]\()\/assets\//, "\\1#{baseurl}/assets/")
+                  line = line.gsub(/(href=["']|\]\()\/(reborn|rejuvenation|desolation)/, "\\1#{baseurl}/\\2")
+                end
 
                 # 한글 제목에도 스크롤 이동이 작동하도록 목차 및 고유 앵커 생성
-                if !in_code && line =~ /^(#{1,2})\s+(.+)$/
+                if !in_code && line =~ /^(#+)\s+(.+)$/ && $1.length <= 2
                   level = $1.length
                   title = $2.strip
                   sec_id += 1
