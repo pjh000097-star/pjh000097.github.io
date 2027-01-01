@@ -29,7 +29,40 @@ jobs:
           gem install bundler
           bundle install
       - name: Generate walkthrough pages
-        run: bundle exec ruby _utils/md_generator.rb
+        run: |
+          ruby << 'EOF'
+          games = { "reborn" => "reborn", "rejuv" => "rejuvenation", "deso" => "desolation" }
+          order = ["main", "para", "rene", "post", "appendices"]
+
+          games.each do |short, long|
+            dir = "src/_raw/#{short}"
+            next unless Dir.exist?(dir)
+
+            files = Dir.glob("#{dir}/*.md").sort_by do |f|
+              base = File.basename(f, ".md")
+              prefix_idx = order.index { |p| base.start_with?(p) } || 99
+              num = base[/\d+/]&.to_i || 0
+              [prefix_idx, num, base]
+            end
+
+            out = +"---\n"
+            out << "title: Pokemon #{long.capitalize} Walkthrough\n"
+            out << "permalink: /#{long}/\n"
+            out << "---\n\n"
+
+            files.each do |f|
+              content = File.read(f, encoding: "UTF-8")
+              content.each_line do |line|
+                next if line.start_with?("//")
+                out << line
+              end
+              out << "\n\n"
+            end
+
+            File.write("src/#{long}.md", out, encoding: "UTF-8")
+            puts "Generated src/#{long}.md from #{files.size} files"
+          end
+          EOF
       - name: Copy _config.yml into src
         run: cp ./_config.yml ./src/_config.yml
       - name: Setup Pages
