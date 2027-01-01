@@ -28,6 +28,8 @@ jobs:
         run: |
           gem install bundler
           bundle install
+      - name: Copy _raw files into src
+        run: cp -r ./src/_raw/* ./src/
       - name: Copy _config.yml into src
         run: cp ./_config.yml ./src/_config.yml
       - name: Setup Pages
