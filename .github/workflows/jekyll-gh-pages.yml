@@ -60,6 +60,9 @@ jobs:
 
                 if !in_code && line.strip =~ /^!img\(\s*["'](.+?)["']\s*\)$/
                   line = "<img class=\"tabImage\" src=\"#{baseurl}/assets/images/#{short}/#{$1}\"/>\n"
+                elsif !in_code && line.strip.start_with?("!")
+                  # 비공개 데이터가 필요한 !battle, !enc 등은 본문이 깨지지 않도록 정리 표시
+                  line = "> `#{line.strip}`\n"
                 else
                   line = line.gsub(/(src=["']|\]\()\/assets\//, "\\1#{baseurl}/assets/")
                   line = line.gsub(/(href=["']|\]\()\/(reborn|rejuvenation|desolation)/, "\\1#{baseurl}/\\2")
@@ -78,7 +81,7 @@ jobs:
 
                   anchors = [sec_anchor]
                   uni_slug = title.downcase.gsub(/[^\p{L}\p{N}\s-]/, "").strip.gsub(/\s+/, "-")
-                  eng_slug = title.downcase.gsub(/[^a-z0-9\s-]/, "").strip.gsub(/\s+/, "-")
+                  eng_slug = title.downcase.gsub(/[^a-z0-9\s-]/, "").strip.gsub(/\s/, "-")
 
                   [uni_slug, eng_slug].each do |slug|
                     next if slug.empty? || anchors.include?(slug)
@@ -104,6 +107,8 @@ jobs:
             out << "title: Pokemon #{long.capitalize} Walkthrough\n"
             out << "permalink: /#{long}/\n"
             out << "---\n\n"
+            out << "<div id=\"top\"></div><div id=\"toc\"></div>\n"
+            out << "<p id=\"title-text\">Pokemon #{long.capitalize} Walkthrough</p>\n\n"
             out << toc << "\n" unless toc.empty?
             out << body
 
