@@ -111,6 +111,7 @@ jobs:
             toc = +""
             body = +""
             sec_id = 0
+            h12_id = 0
             used_ids = {}
 
             files.each do |f|
@@ -122,8 +123,8 @@ jobs:
 
                 if !in_code && line.strip =~ /^!img\(\s*["'](.+?)["']\s*\)$/
                   line = "<img class=\"tabImage\" src=\"#{baseurl}/assets/images/#{short}/#{$1}\"/>\n"
-                elsif !in_code && line.strip.start_with?("!")
-                  sec_tables = tables_by_sec[sec_id.to_s]
+                elsif !in_code && line.strip.start_with?("!") && !line.strip.start_with?("!move(")
+                  sec_tables = tables_by_sec[h12_id.to_s]
                   if sec_tables && !sec_tables.empty?
                     line = "\n#{sec_tables.shift}\n\n"
                   else
@@ -141,6 +142,7 @@ jobs:
                   sec_anchor = "sec-#{sec_id}"
 
                   if level <= 2
+                    h12_id += 1
                     indent = "  " * (level - 1)
                     toc << "#{indent}- [#{title}](##{sec_anchor})\n"
                   end
@@ -180,7 +182,7 @@ jobs:
             out << floating_ui
 
             File.write("src/#{long}.md", out, encoding: "UTF-8")
-            puts "Generated src/#{long}.md from #{files.size} files (#{sec_id} headings)"
+            puts "Generated src/#{long}.md from #{files.size} files (#{h12_id} h1/h2 sections, #{sec_id} total headings)"
           end
           EOF
       - name: Copy _config.yml into src
