@@ -49,6 +49,7 @@ jobs:
             toc = +""
             body = +""
             sec_id = 0
+            used_ids = {}
 
             files.each do |f|
               content = File.read(f, encoding: "UTF-8")
@@ -57,7 +58,6 @@ jobs:
                 next if line.start_with?("//")
                 in_code = !in_code if line.strip.start_with?("```")
 
-                # !img("파일명") 전용 명령어를 실제 이미지 태그로 변환
                 if !in_code && line.strip =~ /^!img\(\s*["'](.+?)["']\s*\)$/
                   line = "<img class=\"tabImage\" src=\"#{baseurl}/assets/images/#{short}/#{$1}\"/>\n"
                 else
@@ -65,15 +65,34 @@ jobs:
                   line = line.gsub(/(href=["']|\]\()\/(reborn|rejuvenation|desolation)/, "\\1#{baseurl}/\\2")
                 end
 
-                # 한글 제목에도 스크롤 이동이 작동하도록 목차 및 고유 앵커 생성
-                if !in_code && line =~ /^(#+)\s+(.+)$/ && $1.length <= 2
+                if !in_code && line =~ /^(#+)\s+(.+)$/
                   level = $1.length
                   title = $2.strip
                   sec_id += 1
-                  anchor = "sec-#{sec_id}"
-                  indent = "  " * (level - 1)
-                  toc << "#{indent}- [#{title}](##{anchor})\n"
-                  body << "#{line.rstrip} {: ##{anchor}}\n"
+                  sec_anchor = "sec-#{sec_id}"
+
+                  if level <= 2
+                    indent = "  " * (level - 1)
+                    toc << "#{indent}- [#{title}](##{sec_anchor})\n"
+                  end
+
+                  anchors = [sec_anchor]
+                  uni_slug = title.downcase.gsub(/[^\p{L}\p{N}\s-]/, "").strip.gsub(/\s+/, "-")
+                  eng_slug = title.downcase.gsub(/[^a-z0-9\s-]/, "").strip.gsub(/\s+/, "-")
+
+                  [uni_slug, eng_slug].each do |slug|
+                    next if slug.empty? || anchors.include?(slug)
+                    if used_ids[slug]
+                      used_ids[slug] += 1
+                      slug = "#{slug}-#{used_ids[slug] - 1}"
+                    else
+                      used_ids[slug] = 1
+                    end
+                    anchors << slug
+                  end
+
+                  anchor_tags = anchors.map { |id| "<span id=\"#{id}\"></span>" }.join
+                  body << "\n#{anchor_tags}\n\n#{line}"
                 else
                   body << line
                 end
