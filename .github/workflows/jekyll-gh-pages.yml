@@ -38,6 +38,7 @@ jobs:
           require 'json'
 
           baseurl = "/pjh000097.github.io"
+          section_offset = 2 # 원문 표 데이터를 2칸 앞으로 당김
           games = { "reborn" => "reborn", "rejuv" => "rejuvenation", "deso" => "desolation" }
           order = ["main", "para", "rene", "post", "appendices"]
 
@@ -124,7 +125,7 @@ jobs:
                 if !in_code && line.strip =~ /^!img\(\s*["'](.+?)["']\s*\)$/
                   line = "<img class=\"tabImage\" src=\"#{baseurl}/assets/images/#{short}/#{$1}\"/>\n"
                 elsif !in_code && line.strip.start_with?("!") && !line.strip.start_with?("!move(")
-                  sec_tables = tables_by_sec[h12_id.to_s]
+                  sec_tables = tables_by_sec[(h12_id + section_offset).to_s]
                   if sec_tables && !sec_tables.empty?
                     line = "\n#{sec_tables.shift}\n\n"
                   else
