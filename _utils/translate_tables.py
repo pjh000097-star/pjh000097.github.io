@@ -116,6 +116,24 @@ def translate_table_html(tag, translate_text):
     return str(tag)
 
 
+def classify_table(header_lower, classes_str):
+    if "mining probabilities" in header_lower:
+        return "mine"
+    if "pickup odds" in header_lower or "pickup_table" in classes_str:
+        return "pickup"
+    if "wild pokemon held item" in header_lower:
+        return "wildheld"
+    if "encounters: den #" in header_lower or "den_table" in classes_str:
+        return "raid"
+    if "encounters" in header_lower or "encounter" in header_lower:
+        return "enc"
+    if "tutor_table" in classes_str or "move tutor" in header_lower:
+        return "tutor"
+    if "shop" in classes_str or "mart" in header_lower or ("price" in header_lower and "item" in header_lower):
+        return "shop"
+    return "battle"
+
+
 def fetch_tables_for_game(short, long_name, translate_text):
     url = f"https://bigjra.github.io/{long_name}/"
     print(f"Fetching {url} ...")
@@ -124,37 +142,49 @@ def fetch_tables_for_game(short, long_name, translate_text):
         resp.raise_for_status()
     except Exception as e:
         print(f"[WARN] Could not fetch {url}: {e}")
-        return {}
+        return
 
     soup = BeautifulSoup(resp.text, "html.parser")
-    sec_id = 0
-    tables_by_sec = {}
+    entries = []
 
-    for el in soup.find_all(["h1", "h2", "table"]):
-        # 사이트 상단 헤더/내비게이션/푸터 안의 제목은 카운트에서 제외
-        if el.find_parent(["header", "nav", "footer"]):
+    for el in soup.find_all("table"):
+        if el.find_parent("table") or el.find_parent(["header", "nav", "footer"]):
             continue
-        if el.name in ("h1", "h2"):
-            sec_id += 1
-        elif el.name == "table":
-            if el.find_parent("table"):
+
+        parent = el.parent
+        parent_classes = " ".join(parent.get("class") or []) if parent and parent.name == "div" else ""
+        target = parent if "table" in parent_classes else el
+
+        # 번역 전 원문 헤더 텍스트 추출 (매칭 키로 사용)
+        thead = el.find("thead")
+        if thead:
+            raw_header = thead.get_text(" ", strip=True)
+        else:
+            first_tr = el.find("tr")
+            raw_header = first_tr.get_text(" ", strip=True) if first_tr else el.get_text(" ", strip=True)[:150]
+
+        header_lower = raw_header.lower()
+        kind = classify_table(header_lower, parent_classes.lower())
+        translated_html = translate_table_html(target, translate_text)
+
+        # !raid는 Common/Rare 2개 표가 연속으로 나오므로 하나로 병합
+        if kind == "raid" and entries and entries[-1]["kind"] == "raid":
+            prev_den = re.search(r"den #\d+\s*\(\d+\s*badges?\)", entries[-1]["header"])
+            curr_den = re.search(r"den #\d+\s*\(\d+\s*badges?\)", header_lower)
+            if prev_den and curr_den and prev_den.group(0) == curr_den.group(0):
+                entries[-1]["html"] += "\n\n" + translated_html
                 continue
-            parent = el.parent
-            target = (
-                parent
-                if parent
-                and parent.name == "div"
-                and any("table" in c for c in (parent.get("class") or []))
-                else el
-            )
-            translated = translate_table_html(target, translate_text)
-            tables_by_sec.setdefault(str(sec_id), []).append(translated)
+
+        entries.append({
+            "kind": kind,
+            "header": header_lower,
+            "html": translated_html,
+        })
 
     out_path = f"_utils/tables_{short}.json"
     with open(out_path, "w", encoding="utf-8") as f:
-        json.dump(tables_by_sec, f, ensure_ascii=False)
-    total = sum(len(v) for v in tables_by_sec.values())
-    print(f"Saved {total} translated tables across {sec_id} sections to {out_path}")
+        json.dump(entries, f, ensure_ascii=False)
+    print(f"Saved {len(entries)} indexed tables to {out_path}")
 
 
 def main():
