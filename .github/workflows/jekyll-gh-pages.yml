@@ -161,7 +161,6 @@ jobs:
                     win_start = [cursor - 5, 0].max
                     win_end = [cursor + 60, tables.size - 1].min
 
-                    # 1차: 현재 위치 근처에서 이름(키워드) + 종류 일치 검색
                     unless keywords.empty?
                       (win_start..win_end).each do |i|
                         next if used[i]
@@ -172,7 +171,6 @@ jobs:
                         end
                       end
 
-                      # 2차: 전체 범위에서 이름 + 종류 일치 검색
                       if found_idx.nil?
                         (0...tables.size).each do |i|
                           next if used[i]
@@ -185,6 +183,7 @@ jobs:
                       end
                     end
 
-                    # 3차: 이름이 없는 명령어(!enc(42), !mine 등)는 근처에서 같은 종류 검색
                     if found_idx.nil? && keywords.empty? && expected_kind
                       enc_end = [cursor + 25, tables.size - 1].min
+                      (cursor..enc_end).each do |i|
+                        next if used[i]
