@@ -38,9 +38,26 @@ jobs:
           require 'json'
 
           baseurl = "/pjh000097.github.io"
-          section_offset = 2 # 원문 표 데이터를 2칸 앞으로 당김
           games = { "reborn" => "reborn", "rejuv" => "rejuvenation", "deso" => "desolation" }
           order = ["main", "para", "rene", "post", "appendices"]
+
+          cmd_kind_map = {
+            "mine" => "mine",
+            "pickup" => "pickup",
+            "wildheld" => "wildheld",
+            "raid" => "raid",
+            "enc" => "enc",
+            "xtpool" => "enc",
+            "wonderpool" => "enc",
+            "shop" => "shop",
+            "cshop" => "shop",
+            "tutor" => "tutor",
+            "battle" => "battle",
+            "dbattle" => "battle",
+            "boss" => "battle",
+            "partner" => "battle",
+            "newself" => "battle"
+          }
 
           floating_ui = <<~'HTML'
 
@@ -100,7 +117,10 @@ jobs:
             next unless Dir.exist?(dir)
 
             table_file = "_utils/tables_#{short}.json"
-            tables_by_sec = File.exist?(table_file) ? JSON.parse(File.read(table_file, encoding: "UTF-8")) : {}
+            tables = File.exist?(table_file) ? JSON.parse(File.read(table_file, encoding: "UTF-8")) : []
+            used = Array.new(tables.size, false)
+            cursor = 0
+            matched_count = 0
 
             files = Dir.glob("#{dir}/*.md").sort_by do |f|
               base = File.basename(f, ".md")
@@ -112,7 +132,6 @@ jobs:
             toc = +""
             body = +""
             sec_id = 0
-            h12_id = 0
             used_ids = {}
 
             files.each do |f|
@@ -122,90 +141,50 @@ jobs:
                 next if line.start_with?("//")
                 in_code = !in_code if line.strip.start_with?("```")
 
-                if !in_code && line.strip =~ /^!img\(\s*["'](.+?)["']\s*\)$/
+                stripped = line.strip
+                if !in_code && stripped =~ /^!img\(\s*["'](.+?)["']\s*\)$/
                   line = "<img class=\"tabImage\" src=\"#{baseurl}/assets/images/#{short}/#{$1}\"/>\n"
-                elsif !in_code && line.strip.start_with?("!") && !line.strip.start_with?("!move(")
-                  sec_tables = tables_by_sec[(h12_id + section_offset).to_s]
-                  if sec_tables && !sec_tables.empty?
-                    line = "\n#{sec_tables.shift}\n\n"
+                elsif !in_code && stripped =~ /^!([a-zA-Z0-9_]+)(?:\((.*)\))?$/
+                  cmd = $1.downcase
+                  args = $2 || ""
+
+                  if cmd == "move"
+                    line = "> `#{stripped}`\n"
                   else
-                    line = "> `#{line.strip}`\n"
-                  end
-                else
-                  line = line.gsub(/(src=["']|\]\()\/assets\//, "\\1#{baseurl}/assets/")
-                  line = line.gsub(/(href=["']|\]\()\/(reborn|rejuvenation|desolation)/, "\\1#{baseurl}/\\2")
-                end
-
-                if !in_code && line =~ /^(#+)\s+(.+)$/
-                  level = $1.length
-                  title = $2.strip
-                  sec_id += 1
-                  sec_anchor = "sec-#{sec_id}"
-
-                  if level <= 2
-                    h12_id += 1
-                    indent = "  " * (level - 1)
-                    toc << "#{indent}- [#{title}](##{sec_anchor})\n"
-                  end
-
-                  anchors = [sec_anchor]
-                  uni_slug = title.downcase.gsub(/[^\p{L}\p{N}\s-]/, "").strip.gsub(/\s+/, "-")
-                  eng_slug = title.downcase.gsub(/[^a-z0-9\s-]/, "").strip.gsub(/\s/, "-")
-
-                  [uni_slug, eng_slug].each do |slug|
-                    next if slug.empty? || anchors.include?(slug)
-                    if used_ids[slug]
-                      used_ids[slug] += 1
-                      slug = "#{slug}-#{used_ids[slug] - 1}"
-                    else
-                      used_ids[slug] = 1
+                    expected_kind = cmd_kind_map[cmd]
+                    keywords = args.scan(/["']([^"']+)["']/).flatten.map(&:downcase).reject { |k| k.length < 2 }
+                    if cmd == "raid" && args =~ /(\d+)\s*,\s*(\d+)/
+                      keywords = ["den ##{$1} (#{$2} badge"]
                     end
-                    anchors << slug
-                  end
 
-                  anchor_tags = anchors.map { |id| "<span id=\"#{id}\"></span>" }.join
-                  body << "\n#{anchor_tags}\n\n#{line}"
-                else
-                  body << line
-                end
-              end
-              body << "\n\n"
-            end
+                    found_idx = nil
+                    win_start = [cursor - 5, 0].max
+                    win_end = [cursor + 60, tables.size - 1].min
 
-            out = +"---\n"
-            out << "title: Pokemon #{long.capitalize} Walkthrough\n"
-            out << "permalink: /#{long}/\n"
-            out << "---\n\n"
-            out << "<div id=\"top\"></div><div id=\"toc\"></div>\n"
-            out << "<p id=\"title-text\">Pokemon #{long.capitalize} Walkthrough</p>\n\n"
-            out << toc << "\n" unless toc.empty?
-            out << body
-            out << floating_ui
+                    # 1차: 현재 위치 근처에서 이름(키워드) + 종류 일치 검색
+                    unless keywords.empty?
+                      (win_start..win_end).each do |i|
+                        next if used[i]
+                        next if expected_kind && tables[i]["kind"] != expected_kind
+                        if keywords.any? { |kw| tables[i]["header"].include?(kw) }
+                          found_idx = i
+                          break
+                        end
+                      end
 
-            File.write("src/#{long}.md", out, encoding: "UTF-8")
-            puts "Generated src/#{long}.md from #{files.size} files (#{h12_id} h1/h2 sections, #{sec_id} total headings)"
-          end
-          EOF
-      - name: Copy _config.yml into src
-        run: cp ./_config.yml ./src/_config.yml
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-      - name: Build with Jekyll
-        if: success()
-        uses: actions/jekyll-build-pages@v1
-        with:
-          source: ./src
-          destination: ./_site
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+                      # 2차: 전체 범위에서 이름 + 종류 일치 검색
+                      if found_idx.nil?
+                        (0...tables.size).each do |i|
+                          next if used[i]
+                          next if expected_kind && tables[i]["kind"] != expected_kind
+                          if keywords.any? { |kw| tables[i]["header"].include?(kw) }
+                            found_idx = i
+                            break
+                          end
+                        end
+                      end
+                    end
 
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    needs: build
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+                    # 3차: 이름이 없는 명령어(!enc(42), !mine 등)는 근처에서 같은 종류 검색
+                    if found_idx.nil? && keywords.empty? && expected_kind
+                      enc_end = [cursor + 25, tables.size - 1].min
